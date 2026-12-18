@@ -80,7 +80,7 @@ async function vencimentos() {
       const sem = /^\d{4}-\d{2}-\d{2}$/.test(x.data || "") ? Math.round((h - Date.parse(x.data)) / 864e5) : -dias;
       const msg = dias === 1 ? `Atenção! ${x.tipo} de ${x.maq} vence amanhã`
         : dias === 0 ? `Atenção! ${x.tipo} de ${x.maq} vence hoje`
-        : `${x.maq} está há ${plural(sem)} sem ${x.tipo.toLowerCase()}`;
+        : `${x.maq} está há ${plural(Math.max(sem, -dias))} sem ${x.tipo.toLowerCase()} (venceu há ${plural(-dias)})`;
       return { maq: x.maq, tipo: x.tipo, dias, sem, msg };
     })
     .filter(x => x.dias <= ANTECEDENCIA_DIAS)
@@ -171,6 +171,9 @@ http.createServer(async (req, res) => {
     if (url.startsWith("/api/registros/") && /^[A-Za-z0-9_-]{1,64}$/.test(id || "")) {
       if (req.method === "PUT") {
         const dados = await json();
+        const dataOk = d => d === undefined || d === "" || /^\d{4}-\d{2}-\d{2}$/.test(d);
+        if (!dataOk(dados.prox) || !dataOk(dados.data)) return enviar(400);
+        if (dados.prox && Date.parse(dados.prox) < Date.parse(hojeSP()) - 864e5) return enviar(400);
         await pool.query("INSERT INTO registros (id, dados) VALUES ($1, $2)", [id, dados]);
         return enviar(200, "{}");
       }

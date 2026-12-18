@@ -162,6 +162,9 @@ $("tipo").onchange=itens;$("busca").oninput=render;$("fmaq").onchange=render;$("
 $("flinha").onchange=()=>{maquinas();render()};
 $("salvar").onclick=async()=>{
  const r={maq:$("maq").value,tipo:$("tipo").value,itens:[],pecas:$("tipo").value==="Limpeza manual"?"":$("pecas").value.trim(),data:$("data").value,resp:$("resp").value.trim(),prox:$("prox").value,obs:$("obs").value.trim(),criado:new Date().toISOString()};
+ if(r.prox&&r.prox<hoje()){$("msg").textContent="A próxima data não pode ser anterior a hoje.";return}
+ if(r.data>hoje()){$("msg").textContent="A data do registro não pode ser futura.";return}
+ if(r.prox&&r.prox<r.data){$("msg").textContent="A próxima data não pode ser anterior à data do registro.";return}
  if(!r.maq||!r.data||!r.resp||(r.tipo!=="Limpeza manual"&&!r.pecas&&!r.obs)){$("msg").textContent="Preencha máquina, data e responsável. Na preventiva, informe as peças ou escreva uma observação.";return}
  const id="r"+Date.now()+Math.random().toString(36).slice(2,6);
  $("salvar").disabled=true;
@@ -237,7 +240,7 @@ async function salvo(){
  await troca("inicio");
  await roda(o,[{opacity:1},{opacity:0}],700);limpa(o);
 }
-function tela(){const h=location.hash.slice(1),v=["novo","historico"].includes(h)?h:"inicio";for(const n of["inicio","novo","historico"])$("v-"+n).hidden=n!==v;scrollTo(0,0);if(v==="inicio")alertas()}
+function tela(){const h=location.hash.slice(1),v=["novo","historico"].includes(h)?h:"inicio";for(const n of["inicio","novo","historico"])$("v-"+n).hidden=n!==v;scrollTo(0,0);$("prox").min=hoje();$("data").max=hoje();if(v==="inicio")alertas()}
 addEventListener("hashchange",tela);tela();
 (async()=>{
  const use=n=>window.claude?window.claude.use(n):Promise.resolve(null);
@@ -249,7 +252,7 @@ addEventListener("hashchange",tela);tela();
 })();
 </script>
 <script>
-const VERSAO="0.1 beta";$("ver").textContent="Versão "+VERSAO;
+const VERSAO="0.1.1 beta";$("ver").textContent="Versão "+VERSAO;
 if("serviceWorker"in navigator)addEventListener("load",async()=>{try{
  const reg=await navigator.serviceWorker.register("/sw.js");
  const aviso=w=>{$("novaver").hidden=false;$("atualizar").onclick=()=>w.postMessage("pular")};
