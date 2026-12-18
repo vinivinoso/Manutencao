@@ -5,7 +5,7 @@ const { Pool } = require("pg");
 const webpush = require("web-push");
 
 const { DATABASE_URL, PORT = 3000 } = process.env;
-const ANTECEDENCIA_DIAS = 3; // avisa quando faltar este número de dias (ou menos)
+const ANTECEDENCIA_DIAS = 1; // avisa 1 dia antes, no dia, e diariamente depois de vencida
 const HORA_AVISO = 8;        // horário de Brasília do aviso diário
 
 const pool = new Pool({ connectionString: DATABASE_URL });
@@ -64,19 +64,24 @@ const hojeSP = () => new Date().toLocaleDateString("en-CA", { timeZone: "America
 const horaSP = () => Number(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo", hour: "numeric", hourCycle: "h23" }));
 const br = s => s.split("-").reverse().join("/");
 
+const plural = n => `${n} dia${n === 1 ? "" : "s"}`;
 async function vencimentos() {
   const r = await pool.query(`
     SELECT DISTINCT ON (dados->>'maq', dados->>'tipo')
-      dados->>'maq' AS maq, dados->>'tipo' AS tipo, dados->>'prox' AS prox
+      dados->>'maq' AS maq, dados->>'tipo' AS tipo, dados->>'prox' AS prox, dados->>'data' AS data
     FROM registros
+    WHERE dados->>'maq' IN (SELECT nome FROM maquinas)
     ORDER BY dados->>'maq', dados->>'tipo', dados->>'data' DESC, criado DESC`);
   const h = Date.parse(hojeSP());
   return r.rows
     .filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x.prox || ""))
     .map(x => {
-      const d = Math.round((Date.parse(x.prox) - h) / 864e5);
-      const texto = d < 0 ? `atrasada há ${-d} dia${d < -1 ? "s" : ""}` : d === 0 ? "vence hoje" : d === 1 ? "amanhã" : `em ${d} dias (${br(x.prox).slice(0, 5)})`;
-      return { maq: x.maq, tipo: x.tipo, dias: d, texto };
+      const dias = Math.round((Date.parse(x.prox) - h) / 864e5);
+      const sem = /^\d{4}-\d{2}-\d{2}$/.test(x.data || "") ? Math.round((h - Date.parse(x.data)) / 864e5) : -dias;
+      const msg = dias === 1 ? `Atenção! ${x.tipo} de ${x.maq} vence amanhã`
+        : dias === 0 ? `Atenção! ${x.tipo} de ${x.maq} vence hoje`
+        : `${x.maq} está há ${plural(sem)} sem ${x.tipo.toLowerCase()}`;
+      return { maq: x.maq, tipo: x.tipo, dias, sem, msg };
     })
     .filter(x => x.dias <= ANTECEDENCIA_DIAS)
     .sort((a, b) => a.dias - b.dias);
@@ -100,9 +105,9 @@ async function avisoDiario() {
   if (!v.length) return;
   const novo = await pool.query("INSERT INTO envios (dia) VALUES ($1) ON CONFLICT DO NOTHING RETURNING 1", [hojeSP()]);
   if (!novo.rowCount) return;
-  const linhas = v.slice(0, 4).map(x => `${x.maq} · ${x.tipo}: ${x.texto}`);
+  const linhas = v.slice(0, 4).map(x => x.msg);
   if (v.length > 4) linhas.push(`+ ${v.length - 4} outras`);
-  await enviarPush({ titulo: v.length === 1 ? "Manutenção próxima" : `${v.length} manutenções próximas`, texto: linhas.join("\n"), tag: "diario" });
+  await enviarPush({ titulo: v.length === 1 ? "Atenção!" : `Atenção! ${v.length} manutenções`, texto: linhas.join("\n"), tag: "diario" });
 }
 setInterval(() => avisoDiario().catch(e => console.error(e.message)), 15 * 60 * 1000);
 setTimeout(() => avisoDiario().catch(e => console.error(e.message)), 20000);
@@ -156,6 +161,12 @@ http.createServer(async (req, res) => {
       return enviar(200, "{}");
     }
 
+    if (req.method === "DELETE" && url.startsWith("/api/maquinas/")) {
+      const n = nome(decodeURIComponent(url.slice(14)));
+      if (!n) return enviar(400);
+      await pool.query("DELETE FROM maquinas WHERE nome = $1", [n]);
+      return enviar(200, "{}");
+    }
     const id = url.split("/")[3];
     if (url.startsWith("/api/registros/") && /^[A-Za-z0-9_-]{1,64}$/.test(id || "")) {
       if (req.method === "PUT") {
@@ -164,8 +175,9 @@ http.createServer(async (req, res) => {
         return enviar(200, "{}");
       }
       if (req.method === "DELETE") {
-        const r = await pool.query("DELETE FROM registros WHERE id = $1 RETURNING dados->>'img' AS img", [id]);
-        if (r.rows[0]?.img) await pool.query("DELETE FROM fotos WHERE id = $1", [r.rows[0].img]);
+        const r = await pool.query("DELETE FROM registros WHERE id = $1 RETURNING dados->>'img' AS img, dados->>'img2' AS img2", [id]);
+        const fs_ = [r.rows[0]?.img, r.rows[0]?.img2].filter(Boolean);
+        if (fs_.length) await pool.query("DELETE FROM fotos WHERE id = ANY($1)", [fs_]);
         return enviar(200, "{}");
       }
     }

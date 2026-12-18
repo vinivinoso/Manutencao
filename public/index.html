@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#226cb3">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("tema")||"light"}catch(e){}</script>
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -13,6 +14,8 @@
 <meta name="claude:search" content="Registro de limpezas manuais e manutenções preventivas de equipamentos Roland. A pessoa anota máquina, itens feitos, responsável e próxima data, consulta o histórico e exporta em CSV. Também serve como log book ou checklist de manutenção de plotters.">
 <style>
 :root{color-scheme:light;--bg:#fff;--card:#fff;--tx:#17202a;--mut:#5b6673;--line:#cfd5dc;--ac:#226cb3;--on:#fff;--bad:#b0145a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html[data-theme=dark]{color-scheme:dark;--bg:#0f1720;--card:#18222d;--tx:#e8edf2;--mut:#9aa6b4;--line:#2c3946;--ac:#2f7fcb;--bad:#ff72ae}
+html[data-theme=dark] #anim.ok{background:linear-gradient(160deg,#0f1720 35%,#173047)}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,sans-serif}
@@ -36,10 +39,14 @@ small{color:var(--mut)}[hidden]{display:none!important}
 .btn{display:block;padding:14px;border-radius:8px;background:var(--ac);color:var(--on);text-decoration:none;font-weight:700}
 button{background:var(--ac);color:var(--on);border-color:var(--ac)}.voltar{color:var(--ac);text-decoration:none}.bad{color:var(--bad);font-weight:700}
 .sec{background:none;color:var(--ac);border:1px solid var(--ac);font-weight:700}
-.alerta{text-align:left;background:#fff;border:1px solid var(--line);border-left:6px solid var(--ac);border-radius:8px;padding:10px 12px}.alerta.atr{border-left-color:var(--bad)}
+.alerta{text-align:left;background:var(--card);border:1px solid var(--line);border-left:6px solid var(--ac);border-radius:8px;padding:10px 12px}.alerta.atr{border-left-color:var(--bad)}
+#tema{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:12px;z-index:5;width:44px;height:44px;border-radius:50%;padding:0;background:var(--card);color:var(--tx);border:1px solid var(--line);font-size:1.3rem;line-height:1}
+#novaver{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);z-index:30;background:var(--card);border:1px solid var(--ac);border-radius:12px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;box-shadow:0 6px 24px #0004}
 </style>
 </head>
 <body>
+<button id="tema" type="button" aria-label="Alternar tema claro e escuro">🌙</button>
+<div id="novaver" hidden><span>Nova versão disponível</span><button id="atualizar" type="button">Atualizar</button></div>
 <div id="anim" role="status" hidden></div>
 <main>
 <div id="v-inicio" class="inicio">
@@ -60,15 +67,15 @@ button{background:var(--ac);color:var(--on);border-color:var(--ac)}.voltar{color
 <label>Nova linha<input id="inlinha" placeholder="Ex.: VersaUV"></label><button type="button" id="blinha" style="margin-top:8px">Adicionar linha</button>
 <label>Linha da nova máquina<select id="nlinha"></select></label>
 <label>Nova máquina<input id="inmaq" placeholder="Ex.: LEF2-300"></label><button type="button" id="bnmaq" style="margin-top:8px">Adicionar máquina</button>
+<label>Remover máquina<select id="rmaq"></select></label><button type="button" id="brmaq" style="margin-top:8px;background:var(--bad);border-color:var(--bad)">Remover máquina</button>
 <small id="nmsg"></small></details>
 <label>Tipo<select id="tipo"><option>Limpeza manual</option><option>Manutenção preventiva</option></select></label>
 <div class="chk" id="itens"></div>
+<label id="lpecas" hidden>Peças de preventiva<textarea id="pecas" rows="2"></textarea></label>
 <label>Data<input type="date" id="data"></label>
 <label>Responsável<input id="resp"></label>
 <label>Observações (peças trocadas, falhas)<textarea id="obs" rows="3"></textarea></label>
-<label>Imagem do teste de impressão</label>
-<div style="display:flex;gap:8px;margin-top:4px"><button type="button" id="banexo" style="flex:1" disabled>Anexar arquivo</button><button type="button" id="bfoto" style="flex:1" disabled>Tirar foto</button></div>
-<input type="file" id="anexo" accept="image/*" hidden><input type="file" id="camera" accept="image/*" capture="environment" hidden><small id="nome"></small> <div id="caixa" hidden><img id="previa" alt="Prévia do teste de impressão" style="display:block;max-width:100%;max-height:180px;margin:8px 0;border-radius:8px;border:1px solid var(--line)"><button type="button" id="tirar">Remover imagem</button></div><small id="semfoto">Envio de imagem indisponível nesta visualização.</small>
+<div id="fotos"></div>
 <label>Próxima limpeza/manutenção<input type="date" id="prox"></label>
 <button class="pri" id="salvar" disabled>Salvar registro</button>
 <div id="msg" role="status"></div>
@@ -80,11 +87,13 @@ button{background:var(--ac);color:var(--on);border-color:var(--ac)}.voltar{color
 <h2>Histórico</h2>
 <label>Linha de máquina<select id="flinha"><option value="">Todas as linhas</option></select></label>
 <label>Máquina<select id="fmaq"></select></label>
+<label>Tipo<select id="ftipo"><option value="">Limpeza e manutenção</option><option value="Limpeza manual">Limpeza manual</option><option value="Manutenção preventiva">Manutenção preventiva</option></select></label>
 <input id="busca" placeholder="Buscar máquina, pessoa ou item" aria-label="Buscar no histórico">
 <div id="hist" style="margin-top:8px"></div>
 <button id="csv" hidden>Exportar CSV</button>
 </div>
 <small id="status">Carregando registros…</small>
+<small id="ver" style="display:block;text-align:center;margin-top:4px"></small>
 </main>
 <script>
 (()=>{
@@ -106,51 +115,65 @@ const $=id=>document.getElementById(id);
 const LISTAS={"Limpeza manual":[],
 "Manutenção preventiva":["Teste de impressão (bicos)","Reservatório de descarte","Troca do wiper","Inspeção de correias e trilhos","Lâmina de corte","Níveis de tinta"]};
 let regs=[],col=null,dl=null,arq=null,escolhida=null;
-function mostra(f){escolhida=f;$("caixa").hidden=!f;$("nome").textContent="";if(!f){$("previa").removeAttribute("src");return}
- $("nome").textContent=f.name+" – "+(f.size/1048576).toFixed(1).replace(".",",")+" MB";
- const l=new FileReader;l.onload=()=>{if(escolhida===f)$("previa").src=l.result};l.readAsDataURL(f)}
-$("tirar").onclick=()=>mostra(null);
-for(const[b,i]of[["banexo","anexo"],["bfoto","camera"]]){$(b).onclick=()=>$(i).click();$(i).onchange=()=>{const f=$(i).files[0];if(f)mostra(f);$(i).value=""}}
+const sel={},campos={};
+function campoFoto(id){
+ const box=document.createElement("div"),lab=el("label",""),fila=document.createElement("div"),ba=el("button","Anexar arquivo"),bf=el("button","Tirar foto"),ia=document.createElement("input"),ic=document.createElement("input"),nome=el("small",""),cx=document.createElement("div"),img=document.createElement("img"),bt=el("button","Remover imagem");
+ fila.style.cssText="display:flex;gap:8px;margin-top:4px";ba.style.flex=bf.style.flex="1";ba.type=bf.type=bt.type="button";
+ ia.type=ic.type="file";ia.accept=ic.accept="image/*";ic.capture="environment";ia.hidden=ic.hidden=true;
+ cx.hidden=true;img.alt="Prévia";img.style.cssText="display:block;max-width:100%;max-height:180px;margin:8px 0;border-radius:8px;border:1px solid var(--line)";
+ cx.append(img,bt);fila.append(ba,bf);box.append(lab,fila,ia,ic,nome,cx);
+ const mostra=f=>{sel[id]=f;cx.hidden=!f;nome.textContent="";if(!f){img.removeAttribute("src");return}
+  nome.textContent=f.name+" – "+(f.size/1048576).toFixed(1).replace(".",",")+" MB";
+  const l=new FileReader;l.onload=()=>{if(sel[id]===f)img.src=l.result};l.readAsDataURL(f)};
+ ba.onclick=()=>ia.click();bf.onclick=()=>ic.click();bt.onclick=()=>mostra(null);
+ for(const i of[ia,ic])i.onchange=()=>{const f=i.files[0];if(f)mostra(f);i.value=""};
+ campos[id]={box,lab,mostra};$("fotos").append(box)}
+campoFoto("f1");campoFoto("f2");
 const abertos=new Set;
 function maquinas(){const l=$("flinha").value,t=el("option","Todas as máquinas");t.value="";$("fmaq").replaceChildren(t,...(l?LINHAS[l]:Object.values(LINHAS).flat()).map(m=>el("option",m)))}
 async function reduzir(f){const b=await createImageBitmap(f),k=Math.min(1,1600/Math.max(b.width,b.height)),c=document.createElement("canvas");c.width=b.width*k;c.height=b.height*k;c.getContext("2d").drawImage(b,0,0,c.width,c.height);return new Promise((ok,no)=>c.toBlob(x=>x?ok(x):no(),"image/jpeg",.85))}
 const hoje=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 const br=s=>s?s.split("-").reverse().join("/"):"não definida";
 function el(tag,txt,cls){const e=document.createElement(tag);e.textContent=txt;if(cls)e.className=cls;return e}
-function itens(){$("itens").replaceChildren(...LISTAS[$("tipo").value].map(t=>{const l=el("label",""),c=document.createElement("input");c.type="checkbox";c.value=t;l.append(c,t);return l}))}
+function itens(){
+ const prev=$("tipo").value!=="Limpeza manual";
+ $("lpecas").hidden=!prev;
+ campos.f1.lab.textContent=prev?"Teste de impressão ANTES da preventiva":"Imagem do teste de impressão";
+ campos.f2.lab.textContent="Teste de impressão DEPOIS da preventiva";campos.f2.box.hidden=!prev;
+ if(!prev)campos.f2.mostra(null)}
 function render(){
  regs.sort((a,b)=>(b.data+b.criado).localeCompare(a.data+a.criado));
  const q=$("busca").value.toLowerCase();
  const l=$("flinha").value,m=$("fmaq").value,mod=r=>r.maq.split(" – ")[0];
- $("hist").replaceChildren(...regs.filter(r=>(!l||LINHAS[l].includes(mod(r)))&&(!m||mod(r)===m)&&[r.maq,r.resp,r.tipo,r.obs,...r.itens].join(" ").toLowerCase().includes(q)).map(r=>{
+ $("hist").replaceChildren(...regs.filter(r=>(!l||LINHAS[l].includes(mod(r)))&&(!m||mod(r)===m)&&(!$("ftipo").value||r.tipo===$("ftipo").value)&&[r.maq,r.resp,r.tipo,r.obs,r.pecas||"",...(r.itens||[])].join(" ").toLowerCase().includes(q)).map(r=>{
   const a=el("details",""),x=el("button","Excluir"),s=el("summary","");let ok=false;
   s.append(el("b",r.maq),el("div",br(r.data)+" – "+r.tipo));
   a.open=abertos.has(r.id);a.ontoggle=()=>a.open?abertos.add(r.id):abertos.delete(r.id);
   x.onclick=async()=>{if(!ok){ok=true;x.textContent="Toque de novo para excluir";return}
    try{if(col)await col.doc(r.id).delete();else{regs=regs.filter(y=>y.id!==r.id);local();render()}}catch(e){$("msg").textContent="Não foi possível excluir."}};
-  a.append(s,el("div","Responsável: "+r.resp),el("small",r.itens.join(", ")),el("div",r.obs),el("small","Próxima: "+br(r.prox)));
-  if(r.img){const i=document.createElement("img");i.src="/_blob/"+encodeURIComponent(r.img);i.alt="Teste de impressão";i.loading="lazy";i.style.cssText="display:block;max-width:100%;margin:8px 0";a.append(i)}
+  a.append(s,el("div","Responsável: "+r.resp),el("small",r.pecas?"Peças de preventiva: "+r.pecas:(r.itens||[]).join(", ")),el("div",r.obs),el("small","Próxima: "+br(r.prox)));
+  for(const k of["img","img2"])if(r[k]){const t=r.tipo==="Limpeza manual"?"Teste de impressão":k==="img"?"Antes da preventiva":"Depois da preventiva";a.append(el("small",t));const i=document.createElement("img");i.src="/_blob/"+encodeURIComponent(r[k]);i.alt=t;i.loading="lazy";i.style.cssText="display:block;max-width:100%;margin:4px 0 8px";a.append(i)}
   a.append(x);return a}));
  if(!$("hist").childElementCount)$("hist").append(el("small","Nenhum registro encontrado."));
  $("csv").hidden=!dl||!regs.length;
 }
 function local(){try{localStorage.setItem("regs",JSON.stringify(regs))}catch(e){}}
-$("tipo").onchange=itens;$("busca").oninput=render;$("fmaq").onchange=render;
+$("tipo").onchange=itens;$("busca").oninput=render;$("fmaq").onchange=render;$("ftipo").onchange=render;
 $("flinha").onchange=()=>{maquinas();render()};
 $("salvar").onclick=async()=>{
- const r={maq:$("maq").value,tipo:$("tipo").value,itens:[...$("itens").querySelectorAll(":checked")].map(c=>c.value),data:$("data").value,resp:$("resp").value.trim(),prox:$("prox").value,obs:$("obs").value.trim(),criado:new Date().toISOString()};
- if(!r.maq||!r.data||!r.resp||(r.tipo!=="Limpeza manual"&&!r.itens.length&&!r.obs)){$("msg").textContent="Preencha máquina, data e responsável. Na preventiva, marque também um item ou escreva uma observação.";return}
+ const r={maq:$("maq").value,tipo:$("tipo").value,itens:[],pecas:$("tipo").value==="Limpeza manual"?"":$("pecas").value.trim(),data:$("data").value,resp:$("resp").value.trim(),prox:$("prox").value,obs:$("obs").value.trim(),criado:new Date().toISOString()};
+ if(!r.maq||!r.data||!r.resp||(r.tipo!=="Limpeza manual"&&!r.pecas&&!r.obs)){$("msg").textContent="Preencha máquina, data e responsável. Na preventiva, informe as peças ou escreva uma observação.";return}
  const id="r"+Date.now()+Math.random().toString(36).slice(2,6);
  $("salvar").disabled=true;
- try{const f=escolhida;if(f&&arq)r.img=(await arq.upload(await reduzir(f))).id;
+ try{for(const[k,c]of[["f1","img"],["f2","img2"]]){const f=sel[k];if(f&&arq&&(k==="f1"||r.tipo!=="Limpeza manual"))r[c]=(await arq.upload(await reduzir(f))).id}
   if(col)await col.doc(id).set(r);else{regs.push({id,...r});local();render()}
-  $("msg").textContent="";salvo();$("obs").value="";$("prox").value="";mostra(null);itens()}
+  $("msg").textContent="";salvo();$("obs").value="";$("prox").value="";$("pecas").value="";campos.f1.mostra(null);campos.f2.mostra(null);itens()}
  catch(e){$("msg").textContent="Não foi possível salvar. Confira sua permissão ou tente sem a imagem."}
  $("salvar").disabled=false;
 };
 $("csv").onclick=async()=>{
  const c=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
- const t=[["Data","Máquina","Tipo","Itens","Responsável","Próxima","Observações"],...regs.map(r=>[br(r.data),r.maq,r.tipo,r.itens.join(", "),r.resp,br(r.prox),r.obs])].map(l=>l.map(c).join(";")).join("\r\n");
+ const t=[["Data","Máquina","Tipo","Peças de preventiva","Responsável","Próxima","Observações"],...regs.map(r=>[br(r.data),r.maq,r.tipo,r.pecas||(r.itens||[]).join(", "),r.resp,br(r.prox),r.obs])].map(l=>l.map(c).join(";")).join("\r\n");
  try{await dl.save({filename:"manutencao-roland.csv",data:"\ufeff"+t})}catch(e){$("msg").textContent="Exportação cancelada."}
 };
 let LINHAS={VersaSTUDIO:["BF-16","BD-8","BN2-30","BY-20"],DGXPRESS:["UG-641","UG-642","ER-641","ER-642"],VersaOBJECT:["MO-180","MO-240","COI-640","EU2-1000MF"],TRUEVIS:["VG3-540","SG3-540","VG4-640","AP-640","LG-300"],"NO BRAND":["TY-300"],DIMENSE:["DA-640"]};
@@ -159,6 +182,7 @@ function montar(){
  for(const[linha,ms]of Object.entries(LINHAS)){const g=document.createElement("optgroup");g.label=linha;g.append(...ms.map(x=>el("option",x)));$("maq").append(g)}
  const t=el("option","Todas as linhas");t.value="";$("flinha").replaceChildren(t,...Object.keys(LINHAS).map(n=>el("option",n)));
  $("flinha").value=l;maquinas();$("maq").value=m;
+ $("rmaq").replaceChildren(...Object.values(LINHAS).flat().map(x=>el("option",x)));
  const nl=$("nlinha").value;$("nlinha").replaceChildren(...Object.keys(LINHAS).map(n=>el("option",n)));if(nl)$("nlinha").value=nl;
 }
 async function envia(u,d){const r=await fetch(u,{method:"POST",headers:{"X-App":"1","Content-Type":"application/json"},body:JSON.stringify(d)});if(!r.ok)throw 0}
@@ -167,8 +191,16 @@ $("blinha").onclick=async()=>{const n=$("inlinha").value.trim();if(!n)return;
  try{await envia("/api/linhas",{nome:n});$("inlinha").value="";await config();$("nlinha").value=n;$("nmsg").textContent="Linha adicionada."}catch(e){$("nmsg").textContent="Não foi possível adicionar a linha."}};
 $("bnmaq").onclick=async()=>{const n=$("inmaq").value.trim();if(!n||!$("nlinha").value)return;
  try{await envia("/api/maquinas",{linha:$("nlinha").value,nome:n});$("inmaq").value="";await config();$("maq").value=n;$("nmsg").textContent="Máquina adicionada e selecionada."}catch(e){$("nmsg").textContent="Não foi possível adicionar a máquina."}};
+let rconf="";
+$("rmaq").onchange=()=>{rconf="";$("brmaq").textContent="Remover máquina"};
+$("brmaq").onclick=async()=>{const n=$("rmaq").value;if(!n)return;
+ if(rconf!==n){rconf=n;$("brmaq").textContent="Toque de novo para remover "+n;$("nmsg").textContent="Os registros já feitos dessa máquina continuam no histórico.";return}
+ try{const r=await fetch("/api/maquinas/"+encodeURIComponent(n),{method:"DELETE",headers:{"X-App":"1"}});if(!r.ok)throw 0;rconf="";$("brmaq").textContent="Remover máquina";await config();$("nmsg").textContent=n+" removida."}catch(e){$("nmsg").textContent="Não foi possível remover a máquina."}};
+function aplicaTema(t){document.documentElement.dataset.theme=t;$("tema").textContent=t==="dark"?"☀️":"🌙";document.querySelector("meta[name=theme-color]").content=t==="dark"?"#0f1720":"#226cb3"}
+let tema=document.documentElement.dataset.theme==="dark"?"dark":"light";aplicaTema(tema);
+$("tema").onclick=()=>{tema=tema==="dark"?"light":"dark";aplicaTema(tema);try{localStorage.setItem("tema",tema)}catch(e){}};
 async function alertas(){try{const l=await(await fetch("/api/proximas")).json();
- $("alertas").replaceChildren(...l.map(x=>{const d=el("div","","alerta"+(x.dias<0?" atr":""));d.append(el("b",x.maq),el("div",x.tipo+": "+x.texto));return d}))}catch(e){}}
+ $("alertas").replaceChildren(...l.map(x=>{const d=el("div","","alerta"+(x.dias<0?" atr":""));d.append(el("b",x.msg));return d}))}catch(e){}}
 const pushOk=()=>"serviceWorker"in navigator&&"PushManager"in window&&"Notification"in window;
 const b64=s=>{const r=atob((s+"=".repeat((4-s.length%4)%4)).replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from(r,c=>c.charCodeAt(0))};
 let temSub=false;
@@ -185,7 +217,7 @@ $("avisos").onclick=async()=>{const m=$("avmsg");
   estadoAvisos()}catch(e){m.textContent="Não foi possível alterar os avisos."}};
 if(pushOk())estadoAvisos();
 montar();config();
-$("data").value=hoje();itens();
+$("data").value=hoje();$("prox").min=hoje();$("prox").max=(new Date().getFullYear()+3)+"-12-31";itens();
 const calmo=matchMedia("(prefers-reduced-motion:reduce)").matches;
 const suave="cubic-bezier(.4,0,.2,1)";
 const roda=(e,k,d)=>e.animate(k,{duration:calmo?1:d,easing:suave,fill:"forwards"}).finished;
@@ -210,12 +242,22 @@ addEventListener("hashchange",tela);tela();
 (async()=>{
  const use=n=>window.claude?window.claude.use(n):Promise.resolve(null);
  use("downloads").then(d=>{dl=d;render()});
- use("assets").then(a=>{arq=a;if(a){$("banexo").disabled=$("bfoto").disabled=false;$("semfoto").hidden=true}});
+ use("assets").then(a=>{arq=a});
  const db=await use("db");
  if(db){col=db.collection("registros");col.onSnapshot(s=>{regs=s.docs.map(d=>({id:d.id,...d.data()}));$("status").textContent="Registros compartilhados com quem tiver acesso.";$("salvar").disabled=false;render()},()=>{$("status").textContent="Não foi possível carregar. Reabra a página."})}
  else{try{regs=JSON.parse(localStorage.getItem("regs"))||[]}catch(e){}$("status").textContent="Registros salvos somente neste aparelho.";$("salvar").disabled=false;render()}
 })();
 </script>
-<script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));</script>
+<script>
+const VERSAO="0.1 beta";$("ver").textContent="Versão "+VERSAO;
+if("serviceWorker"in navigator)addEventListener("load",async()=>{try{
+ const reg=await navigator.serviceWorker.register("/sw.js");
+ const aviso=w=>{$("novaver").hidden=false;$("atualizar").onclick=()=>w.postMessage("pular")};
+ if(reg.waiting&&navigator.serviceWorker.controller)aviso(reg.waiting);
+ reg.addEventListener("updatefound",()=>{const w=reg.installing;w.addEventListener("statechange",()=>{if(w.state==="installed"&&navigator.serviceWorker.controller)aviso(w)})});
+ let rec=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!rec){rec=true;location.reload()}});
+ const checa=()=>reg.update().catch(()=>{});setInterval(checa,36e5);document.addEventListener("visibilitychange",()=>{if(!document.hidden)checa()})
+}catch(e){}});
+</script>
 </body>
 </html>
